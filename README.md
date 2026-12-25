@@ -1,42 +1,22 @@
-# Bansuri Pro Premium 2.2 — Full replacement
+# Bansuri Pro Premium 2.2.1 — corrected full replacement
 
-This archive is arranged with `index.html`, `style.css`, and `script.js` at the ZIP root.
-Upload the CONTENTS of this folder directly to the root of the existing `Bansuri-Pro` repository.
+Target site: https://techbynur.github.io/Bansuri-Pro/
 
-## Important file layout
-- index.html
-- style.css
-- script.js
-- manifest.webmanifest
-- sw.js
-- assets/logo.png and assets/logo.gif
-- icons/icon-192.png and icons/icon-512.png
+Upload every file in this ZIP directly to the repository root (same level as index.html).
+This package matches the root-level image layout shown in the repository screenshot:
+logo.png, logo.gif, icon-192.png, icon-512.png.
 
-Do not upload an extra enclosing folder. Keep the `assets` and `icons` folders.
+Fixes:
+- Header logo and app icon paths point to root-level files.
+- Visible version label and document title updated to 2.2.1.
+- Flute scales to the available mobile width instead of forcing horizontal overflow.
+- Portrait/landscape responsive layout retained.
+- New service worker cache name and network-first refresh clear old cached app versions.
 
-## GitHub Pages URL
-https://techbynur.github.io/Bansuri-Pro/
+After committing:
+1. Wait for GitHub Pages deployment.
+2. Open the site in Chrome.
+3. If an installed/old cached copy remains, Chrome → Site settings → Storage → Clear data for techbynur.github.io, then reopen the site.
+4. Enable Android Auto-rotate for physical landscape rotation. Browser orientation locking is device-dependent.
 
-## Replace old version
-1. Extract this ZIP on your phone.
-2. In GitHub repository `techbynur/Bansuri-Pro`, remove old root files and old asset files/folders that are being replaced.
-3. Upload all files from the extracted folder directly to repository root.
-4. Upload `assets` and `icons` folders with their contents.
-5. Commit changes to `main`.
-6. Settings → Pages → Deploy from a branch → `main` → `/(root)`.
-7. Wait for the Pages deployment to finish.
-
-## Refresh after deployment
-Open the app URL in Chrome. If the old screen remains:
-- Chrome → Settings → Site settings → All sites → `techbynur.github.io` → Clear & reset
-- Reopen https://techbynur.github.io/Bansuri-Pro/
-This clears the old service-worker cache and lets the new version load.
-
-## Screen orientation
-The app has an orientation selector. Actual screen locking depends on Android/browser support and may require installation/fullscreen. If locking is unavailable, enable Android Auto-rotate and rotate the phone; the layout is responsive.
-
-## Sound note
-The built-in flute tones are synthesized approximations, not a professional recording of a physical bansuri. Use My Sample to load a flute recording for authentic timbre. Breath mode reacts to microphone sound level and requires HTTPS plus microphone permission. Some browsers export recordings as WebM/Opus.
-
-## Android app
-GitHub Pages hosts the web app. It does not create an APK. A compiled APK requires Android build tools (or a compatible cloud build service).
+The built-in flute tones are synthesized; authentic bansuri sound requires actual recorded samples. This package is a web/PWA replacement, not a compiled APK.
