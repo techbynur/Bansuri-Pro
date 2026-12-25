@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#081C17">
+  <meta name="description" content="Bansuri Pro - Virtual Bamboo Flute">
+  <title>Bansuri Pro</title>
+  <link rel="icon" href="assets/logo.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <img src="assets/logo.png" alt="Bansuri Pro logo">
+      <div><h1>BANSURI <span>PRO</span></h1><small>THE ART OF FLUTE</small></div>
+    </div>
+    <button class="icon-btn" id="muteBtn" aria-label="Mute sound">♫</button>
+  </header>
+
+  <main>
+    <section class="welcome">
+      <p class="eyebrow">VIRTUAL BAMBOO FLUTE</p>
+      <h2>Feel the <span>Melody.</span></h2>
+      <p>নিজের আঙুলেই তৈরি করো মনের মতো বাঁশির সুর।</p>
+    </section>
+
+    <section class="player-card">
+      <div class="player-top">
+        <div><span class="status-dot" id="statusDot"></span><span id="statusText">READY TO PLAY</span></div>
+        <span class="tag">BANSURI 01</span>
+      </div>
+
+      <div class="flute-wrap">
+        <div class="flute" aria-label="Virtual six-hole bamboo flute">
+          <div class="flute-mouth"></div>
+          <div class="flute-body">
+            <div class="flute-shine"></div>
+            <div class="holes" id="holes">
+              <button class="hole" data-hole="0" aria-label="ছিদ্র ১"></button>
+              <button class="hole" data-hole="1" aria-label="ছিদ্র ২"></button>
+              <button class="hole" data-hole="2" aria-label="ছিদ্র ৩"></button>
+              <button class="hole" data-hole="3" aria-label="ছিদ্র ৪"></button>
+              <button class="hole" data-hole="4" aria-label="ছিদ্র ৫"></button>
+              <button class="hole" data-hole="5" aria-label="ছিদ্র ৬"></button>
+            </div>
+          </div>
+          <div class="flute-end"></div>
+        </div>
+      </div>
+
+      <div class="finger-help"><span>● ছিদ্র চেপে ধরো</span><span>একাধিক ছিদ্র একসঙ্গে চাপা যাবে</span></div>
+
+      <div class="note-display">
+        <div><small>CURRENT NOTE</small><strong id="noteName">C4</strong></div>
+        <div class="note-frequency"><span id="frequency">261.63 Hz</span><small>FREQUENCY</small></div>
+      </div>
+
+      <div class="mode-switch">
+        <button class="mode-btn active" data-mode="touch">TOUCH</button>
+        <button class="mode-btn" data-mode="breath">BREATH</button>
+        <button class="mode-btn" data-mode="both">BOTH</button>
+      </div>
+      <p class="mode-info" id="modeInfo">আঙুল দিয়ে ছিদ্র চেপে বাঁশি বাজাও।</p>
+
+      <div class="player-controls">
+        <button class="control-btn" id="stopBtn">■ STOP</button>
+        <button class="control-btn primary" id="micBtn">🎙 ENABLE MIC</button>
+      </div>
+      <p class="small-info">মাইক্রোফোন মোডে ফুঁয়ের শব্দের মাত্রা শনাক্ত করা হয়। HTTPS বা localhost প্রয়োজন।</p>
+    </section>
+
+    <section class="section">
+      <div class="section-heading"><div><p class="eyebrow">SOUND COLLECTION</p><h3>Choose Your Melody</h3></div></div>
+      <div class="preset-grid">
+        <button class="preset active" data-preset="natural"><span>🎋</span><b>Natural</b><small>প্রাকৃতিক বাঁশি</small></button>
+        <button class="preset" data-preset="sweet"><span>🌸</span><b>Sweet</b><small>মিষ্টি সুর</small></button>
+        <button class="preset" data-preset="sad"><span>🌧️</span><b>Sad</b><small>বিষণ্ণ সুর</small></button>
+        <button class="preset" data-preset="romantic"><span>❤️</span><b>Romantic</b><small>রোমান্টিক সুর</small></button>
+        <button class="preset" data-preset="folk"><span>🌾</span><b>Folk</b><small>লোকজ সুর</small></button>
+        <button class="preset" data-preset="bhatiyali"><span>🚣</span><b>Bhatiyali</b><small>ভাটিয়ালি</small></button>
+        <button class="preset" data-preset="classical"><span>🎼</span><b>Classical</b><small>শাস্ত্রীয়</small></button>
+        <button class="preset" data-preset="deep"><span>🌙</span><b>Deep</b><small>গভীর সুর</small></button>
+      </div>
+    </section>
+
+    <section class="section settings-card">
+      <p class="eyebrow">SOUND ENGINE</p><h3>Sound Controls</h3>
+      <div class="slider-row"><label for="volume">Volume <span id="volumeValue">70%</span></label><input type="range" id="volume" min="0" max="100" value="70"></div>
+      <div class="slider-row"><label for="pitch">Pitch <span id="pitchValue">0</span></label><input type="range" id="pitch" min="-12" max="12" value="0"></div>
+      <div class="slider-row"><label for="reverb">Reverb <span id="reverbValue">25%</span></label><input type="range" id="reverb" min="0" max="100" value="25"></div>
+      <div class="slider-row"><label for="vibrato">Vibrato <span id="vibratoValue">15%</span></label><input type="range" id="vibrato" min="0" max="100" value="15"></div>
+      <div class="slider-row"><label for="breathSensitivity">Breath Sensitivity <span id="breathValue">50%</span></label><input type="range" id="breathSensitivity" min="10" max="100" value="50"></div>
+    </section>
+
+    <section class="section settings-card">
+      <p class="eyebrow">MUSIC STUDIO</p><h3>Recording Studio</h3>
+      <div class="record-display"><span><i class="record-dot" id="recordDot"></i><strong id="recordStatus">Not Recording</strong></span><span id="recordTime">00:00</span></div>
+      <div class="record-actions"><button class="control-btn primary" id="recordBtn">● RECORD</button><button class="control-btn" id="downloadBtn" disabled>↓ SAVE</button></div>
+      <p class="small-info" id="recordInfo">রেকর্ড করে নিজের সুর ডাউনলোড করো।</p>
+    </section>
+  </main>
+
+  <footer><div class="footer-logo">BANSURI <span>PRO</span></div><p>Made with ♡ for music lovers</p><small>Version 1.0.0</small></footer>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="script.js"></script>
+</body>
+</html>
