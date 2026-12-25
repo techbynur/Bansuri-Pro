@@ -39,7 +39,7 @@ footer{padding:30px 0 10px;text-align:center}footer b{font:800 13px Manrope,sans
 .top-actions{align-items:center}
 #orientationBtn{font-size:20px}
 body.landscape-mode .app-shell{max-width:1120px}
-@media (orientation:landscape) and (max-height:560px){
+@media (orientation:landscape){
   .app-shell{max-width:1120px;padding-left:22px;padding-right:22px}
   .topbar{height:60px}
   .hero{padding:18px 4px 16px}
@@ -67,14 +67,20 @@ body.landscape-mode .app-shell{max-width:1120px}
 }
 
 
-/* 2.2.1: fit the complete flute into the available mobile width */
-.flute-viewport{overflow:hidden!important;justify-content:center!important;padding-left:0!important;padding-right:0!important}
-.flute{width:100%!important;min-width:0!important;max-width:100%;height:clamp(54px,12vw,72px)}
+/* 2.2.2: zoom by changing layout width; allow horizontal panning */
+.flute-viewport{width:100%;overflow-x:auto!important;overflow-y:hidden!important;justify-content:flex-start!important;padding-left:0!important;padding-right:0!important;scrollbar-width:thin;overscroll-behavior-x:contain;touch-action:pan-x}
+.flute{flex:0 0 auto;width:100%;min-width:0!important;max-width:none;height:clamp(54px,12vw,72px);transform:none!important;transition:width .18s ease}
 .mouthpiece,.flute-cap{height:80%;width:clamp(10px,3.5vw,19px);flex:0 0 clamp(10px,3.5vw,19px)}
 .bamboo{min-width:0}
 .finger-hole{width:clamp(23px,7.2vw,37px);height:clamp(23px,7.2vw,37px);flex:0 1 auto}
 @media(max-width:380px){.finger-hole{width:22px;height:22px;border-width:2px}.bamboo-node{width:5px}}
-@media (orientation:landscape) and (max-height:650px){
- .flute{width:100%!important;min-width:0!important}
+@media (orientation:landscape){
+ .studio>.panel-head,.studio>.flute-toolbar,.studio>.flute-viewport,.studio>.flute-help{grid-column:1/-1!important}
+ .studio>.flute-viewport{width:100%;min-width:0}
+ .flute{min-width:0!important}
  .finger-hole{width:clamp(22px,5vh,34px);height:clamp(22px,5vh,34px)}
+}
+@media (orientation:landscape){
+ .app-shell{max-width:100%;padding-left:18px;padding-right:18px}
+ .studio{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 }

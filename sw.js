@@ -1,5 +1,5 @@
 const CACHE_NAME="bansuri-pro-221";
-const CORE=["./","./index.html","./style.css?v=2.2.1","./script.js","./manifest.webmanifest",
+const CORE=["./","./index.html","./style.css?v=2.2.2","./script.js","./manifest.webmanifest",
 "./logo.png","./icon-192.png","./icon-512.png"];
 self.addEventListener("install",event=>{
  event.waitUntil((async()=>{const c=await caches.open(CACHE_NAME);
