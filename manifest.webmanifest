@@ -1,12 +1,12 @@
 {
-  "name": "Bansuri Pro Premium 2.1",
+  "name": "Bansuri Pro Premium 2.2",
   "short_name": "Bansuri Pro",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#071A15",
   "theme_color": "#071A15",
-  "description": "Premium virtual bamboo flute studio with portrait and landscape layouts.",
+  "description": "Premium virtual bamboo flute studio for mobile.",
   "icons": [
     {
       "src": "icons/icon-192.png",
