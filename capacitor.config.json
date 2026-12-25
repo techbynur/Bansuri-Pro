@@ -1,0 +1,6 @@
+{
+  "appId": "com.techbynur.bansuripro",
+  "appName": "Bansuri Pro",
+  "webDir": ".",
+  "bundledWebRuntime": false
+}

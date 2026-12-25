@@ -1,151 +1,149 @@
-const $ = id => document.getElementById(id);
-let audio=null, master=null, voiceOsc=null, harmonicOsc=null, voiceGain=null;
-let vibratoOsc=null, vibratoDepth=null, filter=null, dryGain=null, wetGain=null, convolver=null;
-let noiseSource=null, noiseGain=null, micStream=null, micSource=null, micAnalyser=null, micData=null;
-let micActive=false, micGate=false, micLevel=0, micFrame=null, mode="touch", preset="natural", muted=false;
-let pressed=new Set(), recording=null, recordedBlob=null, recordingUrl=null, recordTimer=null, startedAt=0;
-
-const presetConfig={
- natural:{wave:"sine",filter:2300,harmonic:.12,reverb:25,vibrato:15},
- sweet:{wave:"sine",filter:3000,harmonic:.10,reverb:40,vibrato:25},
- sad:{wave:"triangle",filter:1650,harmonic:.18,reverb:65,vibrato:35},
- romantic:{wave:"sine",filter:2600,harmonic:.15,reverb:55,vibrato:28},
- folk:{wave:"triangle",filter:2000,harmonic:.22,reverb:30,vibrato:12},
- bhatiyali:{wave:"sine",filter:1800,harmonic:.14,reverb:70,vibrato:38},
- classical:{wave:"sine",filter:3300,harmonic:.20,reverb:35,vibrato:20},
- deep:{wave:"triangle",filter:1200,harmonic:.26,reverb:45,vibrato:10}
+const $=id=>document.getElementById(id);
+let ctx=null,master=null,voiceGain=null,osc=null,harmonics=[],noise=null,noiseGain=null,filter=null,reverb=null,reverbGain=null,dryGain=null,lfo=null,lfoGain=null;
+let mode="touch",engine="realistic",preset="natural",muted=false,pressed=new Set(),zoom=1,micStream=null,micAnalyser=null,micData=null,micActive=false,micGate=false,micLevel=0,raf=null;
+let sampleBuffer=null,sampleSource=null,mediaRecorder=null,recordChunks=[],recordUrl=null,recordTimer=null,recordStart=0;
+const presetData={
+ natural:{cutoff:3100,rev:12,vib:8,brightness:1},
+ sweet:{cutoff:3800,rev:24,vib:15,brightness:1.1},
+ sad:{cutoff:2100,rev:42,vib:25,brightness:.8},
+ romantic:{cutoff:3000,rev:35,vib:18,brightness:1},
+ folk:{cutoff:2500,rev:17,vib:7,brightness:.95},
+ bhatiyali:{cutoff:2300,rev:48,vib:28,brightness:.9},
+ classical:{cutoff:4200,rev:22,vib:12,brightness:1.15},
+ deep:{cutoff:1500,rev:30,vib:5,brightness:.75}
 };
-const notes=[
- {name:"C4",freq:261.63},{name:"D4",freq:293.66},{name:"E4",freq:329.63},
- {name:"F4",freq:349.23},{name:"G4",freq:392.00},{name:"A4",freq:440.00},
- {name:"B4",freq:493.88},{name:"C5",freq:523.25},{name:"D5",freq:587.33},
- {name:"E5",freq:659.25},{name:"G5",freq:783.99}
+const semitones={C:0,D:2,E:4,F:5,G:7,A:9,Bb:10};
+const noteNames=["C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
+// Starter six-hole fingering map, low-to-high. Closed holes are shown visually.
+const fingering=[
+ {mask:[1,1,1,1,1,1],step:0,label:"সব ছিদ্র বন্ধ"},
+ {mask:[1,1,1,1,1,0],step:2,label:"শেষ ছিদ্র খোলা"},
+ {mask:[1,1,1,1,0,0],step:4,label:"শেষ দুই ছিদ্র খোলা"},
+ {mask:[1,1,1,0,0,0],step:5,label:"শেষ তিন ছিদ্র খোলা"},
+ {mask:[1,1,0,0,0,0],step:7,label:"শেষ চার ছিদ্র খোলা"},
+ {mask:[1,0,0,0,0,0],step:9,label:"প্রথম ছিদ্র বন্ধ"},
+ {mask:[0,0,0,0,0,0],step:12,label:"সব ছিদ্র খোলা"}
 ];
-function toast(message){const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove("show"),2600)}
-function status(message,on=false){$("statusText").textContent=message;$("statusDot").classList.toggle("playing",on)}
-function makeImpulse(){
- const length=audio.sampleRate*2, buffer=audio.createBuffer(2,length,audio.sampleRate);
- for(let c=0;c<2;c++){const d=buffer.getChannelData(c);for(let i=0;i<length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/length,3)}
- return buffer;
-}
+let currentFrequency=261.63;
+function toast(s){const e=$("toast");e.textContent=s;e.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("show"),2600)}
+function setStatus(s,on=false){$("playStatus").textContent=s;$("liveDot").classList.toggle("on",on)}
+function impulse(){const n=ctx.sampleRate*2,b=ctx.createBuffer(2,n,ctx.sampleRate);for(let c=0;c<2;c++){const d=b.getChannelData(c);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3)}return b}
 async function initAudio(){
- if(audio){if(audio.state==="suspended")await audio.resume();return}
- const AC=window.AudioContext||window.webkitAudioContext;
- if(!AC){toast("এই ব্রাউজারে Web Audio API নেই।");throw new Error("Audio API unavailable")}
- audio=new AC();
- master=audio.createGain();filter=audio.createBiquadFilter();dryGain=audio.createGain();wetGain=audio.createGain();convolver=audio.createConvolver();
- filter.type="lowpass";filter.frequency.value=2300;filter.Q.value=.7;convolver.buffer=makeImpulse();
- filter.connect(dryGain);dryGain.connect(master);filter.connect(convolver);convolver.connect(wetGain);wetGain.connect(master);master.connect(audio.destination);
- const recDest=audio.createMediaStreamDestination();master.connect(recDest);audio.recDestination=recDest;
- voiceOsc=audio.createOscillator();harmonicOsc=audio.createOscillator();voiceGain=audio.createGain();
- vibratoOsc=audio.createOscillator();vibratoDepth=audio.createGain();
- voiceOsc.type="sine";harmonicOsc.type="sine";voiceGain.gain.value=0;
- vibratoOsc.type="sine";vibratoOsc.frequency.value=5.2;vibratoDepth.gain.value=0;
- vibratoOsc.connect(vibratoDepth);vibratoDepth.connect(voiceOsc.frequency);vibratoDepth.connect(harmonicOsc.frequency);
- voiceOsc.connect(voiceGain);harmonicOsc.connect(voiceGain);voiceGain.connect(filter);
- voiceOsc.start();harmonicOsc.start();vibratoOsc.start();
- const buffer=audio.createBuffer(1,audio.sampleRate*2,audio.sampleRate), data=buffer.getChannelData(0);
- for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
- noiseSource=audio.createBufferSource();noiseSource.buffer=buffer;noiseSource.loop=true;
- const noiseFilter=audio.createBiquadFilter();noiseFilter.type="lowpass";noiseFilter.frequency.value=1400;
- noiseGain=audio.createGain();noiseGain.gain.value=0;noiseSource.connect(noiseFilter);noiseFilter.connect(noiseGain);noiseGain.connect(master);noiseSource.start();
- applyPreset();applyControls();
+ if(ctx){if(ctx.state==="suspended")await ctx.resume();return}
+ const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error("Web Audio unavailable");
+ ctx=new AC();master=ctx.createGain();master.gain.value=.7;master.connect(ctx.destination);
+ filter=ctx.createBiquadFilter();filter.type="lowpass";filter.frequency.value=3100;filter.Q.value=.65;
+ dryGain=ctx.createGain();reverb=ctx.createConvolver();reverb.buffer=impulse();reverbGain=ctx.createGain();
+ filter.connect(dryGain);dryGain.connect(master);filter.connect(reverb);reverb.connect(reverbGain);reverbGain.connect(master);
+ // A harmonically rich, breath-shaped flute-like voice. It is synthesis, not a real recorded flute sample.
+ voiceGain=ctx.createGain();voiceGain.gain.value=0;voiceGain.connect(filter);
+ osc=ctx.createOscillator();osc.type="sine";osc.frequency.value=currentFrequency;osc.connect(voiceGain);osc.start();
+ [2,3,4,5].forEach((mult,i)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type=i%2?"sine":"triangle";g.gain.value=[.17,.065,.025,.012][i];o.frequency.value=currentFrequency*mult;o.connect(g);g.connect(voiceGain);o.start();harmonics.push({o,g,mult})});
+ lfo=ctx.createOscillator();lfo.frequency.value=5.1;lfoGain=ctx.createGain();lfoGain.gain.value=0;lfo.connect(lfoGain);lfoGain.connect(osc.frequency);lfo.start();
+ const nbuf=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate),nd=nbuf.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+ noise=ctx.createBufferSource();noise.buffer=nbuf;noise.loop=true;const nf=ctx.createBiquadFilter();nf.type="bandpass";nf.frequency.value=1700;nf.Q.value=.6;noiseGain=ctx.createGain();noiseGain.gain.value=0;noise.connect(nf);nf.connect(noiseGain);noiseGain.connect(master);noise.start();
+ const dest=ctx.createMediaStreamDestination();master.connect(dest);ctx.recordDestination=dest;
+ applySettings();
 }
-function applyPreset(){
- if(!audio)return;const p=presetConfig[preset];voiceOsc.type=p.wave;harmonicOsc.type=p.wave;
- filter.frequency.setTargetAtTime(p.filter,audio.currentTime,.08);
- $("reverb").value=p.reverb;$("vibrato").value=p.vibrato;applyControls();
+function getFingering(){const arr=[0,1,2,3,4,5].map(i=>pressed.has(i)?1:0);let found=fingering.find(x=>x.mask.every((v,i)=>v===arr[i]));if(found)return found;
+ // Map uncommon partial fingerings to nearest known fingering, avoiding arbitrary note jumps.
+ let best=fingering[0],distance=99;for(const f of fingering){const d=f.mask.reduce((s,v,i)=>s+(v!==arr[i]?1:0),0);if(d<distance){distance=d;best=f}}return best}
+function getFrequency(){const f=getFingering(),key=semitones[$("keySelect").value]||0,oct=+$("octaveSelect").value;const midi=12*(oct+1)+key+f.step;return {midi,freq:440*Math.pow(2,(midi-69)/12),label:noteNames[midi%12]+(Math.floor(midi/12)-1),hint:f.label}}
+function updateNote(){const n=getFrequency();currentFrequency=n.freq;$("noteName").textContent=n.label;$("frequency").textContent=n.freq.toFixed(2)+" Hz";$("noteHint").textContent=n.hint;if(ctx){osc.frequency.setTargetAtTime(n.freq,ctx.currentTime,.025);harmonics.forEach(h=>h.o.frequency.setTargetAtTime(n.freq*h.mult,ctx.currentTime,.025))}}
+function wantsSound(){return mode==="touch"?pressed.size>0:mode==="breath"?micGate:(pressed.size>0||micGate)}
+function updateVoice(){
+ updateNote();if(!ctx){if(wantsSound())initAudio().then(updateVoice).catch(e=>toast(e.message));return}
+ const on=wantsSound(),now=ctx.currentTime;voiceGain.gain.setTargetAtTime(on?.22:0,now,on?.035:.09);
+ noiseGain.gain.setTargetAtTime(on?Math.min(.006+micLevel*.018,.025):0,now,.06);
+ setStatus(on?"PLAYING":"READY",on);
+ if(engine==="sample"&&sampleBuffer){if(on&&!sampleSource)startSample();if(!on)stopSample()}
 }
-function applyControls(){
- if(!audio)return;const now=audio.currentTime,vol=+$("volume").value/100,rev=+$("reverb").value/100,vib=+$("vibrato").value/100,pitch=+$("pitch").value*100;
- master.gain.setTargetAtTime(muted?0:vol,now,.06);wetGain.gain.setTargetAtTime(rev*.65,now,.1);dryGain.gain.setTargetAtTime(1-rev*.3,now,.1);
- vibratoDepth.gain.setTargetAtTime(vib*6,now,.1);voiceOsc.detune.setTargetAtTime(pitch,now,.1);harmonicOsc.detune.setTargetAtTime(pitch,now,.1);
- $("volumeValue").textContent=Math.round(vol*100)+"%";$("pitchValue").textContent=$("pitch").value;
- $("reverbValue").textContent=Math.round(rev*100)+"%";$("vibratoValue").textContent=Math.round(vib*100)+"%";
- $("breathValue").textContent=$("breathSensitivity").value+"%";
-}
-function currentNote(){
- const closed=[0,1,2,3,4,5].filter(i=>pressed.has(i)).length;
- // Approximate six-hole fingering scale; alternate combinations still produce a musical note.
- let index=6-closed;
- const pattern=[...pressed].sort((a,b)=>a-b).join("");
- const map={"0,1,2,3,4,5":0,"0,1,2,3,4":1,"0,1,2,3":2,"0,1,2":3,"0,1":4,"0":5,"":7};
- if(Object.prototype.hasOwnProperty.call(map,pattern))index=map[pattern];
- else {let openWeight=0;for(let i=0;i<6;i++)if(!pressed.has(i))openWeight+=i+1;index=Math.round(openWeight/21*10)}
- return notes[Math.max(0,Math.min(notes.length-1,index))];
-}
-function updateNote(){
- const n=currentNote(),pitch=+$("pitch").value,frequency=n.freq*Math.pow(2,pitch/12);
- $("noteName").textContent=n.name;$("frequency").textContent=frequency.toFixed(2)+" Hz";
- if(audio){voiceOsc.frequency.setTargetAtTime(frequency,audio.currentTime,.035);harmonicOsc.frequency.setTargetAtTime(frequency*2,audio.currentTime,.035)}
-}
-function wantsSound(){if(mode==="touch")return pressed.size>0;if(mode==="breath")return micGate;return pressed.size>0||micGate}
-function updatePlayback(){
- updateNote();if(!audio){if(wantsSound())initAudio().then(updatePlayback).catch(()=>{});return}
- const on=wantsSound(),now=audio.currentTime;voiceGain.gain.setTargetAtTime(on?.24:0,now,on?.035:.10);
- harmonicOsc.frequency.setTargetAtTime(currentNote().freq*2,now,.04);
- noiseGain.gain.setTargetAtTime(on?Math.min(.012+micLevel*.06,.07):0,now,.08);
- status(on?"PLAYING MELODY":"READY TO PLAY",on);
-}
-function renderHoles(){document.querySelectorAll(".hole").forEach((el,i)=>el.classList.toggle("closed",pressed.has(i)))}
-document.querySelectorAll(".hole").forEach((el,i)=>{
- const down=async e=>{e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch(_){}pressed.add(i);renderHoles();try{await initAudio();updatePlayback()}catch(_){}};
- const up=e=>{e.preventDefault();pressed.delete(i);renderHoles();updatePlayback()};
- el.addEventListener("pointerdown",down);el.addEventListener("pointerup",up);el.addEventListener("pointercancel",up);
- el.addEventListener("lostpointercapture",()=>{pressed.delete(i);renderHoles();updatePlayback()});
+function renderHoles(){document.querySelectorAll(".finger-hole").forEach((el,i)=>el.classList.toggle("closed",pressed.has(i)))}
+document.querySelectorAll(".finger-hole").forEach((el,i)=>{
+ const down=async e=>{e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch(_){}pressed.add(i);renderHoles();try{await initAudio();updateVoice()}catch(err){toast("অডিও চালু হয়নি: "+err.message)}};
+ const up=e=>{e.preventDefault();pressed.delete(i);renderHoles();updateVoice()};
+ el.addEventListener("pointerdown",down);el.addEventListener("pointerup",up);el.addEventListener("pointercancel",up);el.addEventListener("lostpointercapture",()=>{pressed.delete(i);renderHoles();updateVoice()});
 });
-$("stopBtn").addEventListener("click",()=>{pressed.clear();micGate=false;renderHoles();updatePlayback();toast("সুর বন্ধ করা হয়েছে।")});
-document.querySelectorAll(".mode-btn").forEach(btn=>btn.addEventListener("click",()=>{
- mode=btn.dataset.mode;document.querySelectorAll(".mode-btn").forEach(b=>b.classList.toggle("active",b===btn));
- $("modeInfo").textContent={touch:"আঙুল দিয়ে ছিদ্র চেপে বাঁশি বাজাও।",breath:"মাইক্রোফোনে ফুঁয়ের শব্দ শনাক্ত হলে সুর বাজবে।",both:"আঙুল ও মাইক্রোফোন—দুই পদ্ধতিই ব্যবহার করতে পারবে।"}[mode];
- if(mode!=="touch"&&!micActive)toast("প্রথমে ENABLE MIC চাপো।");updatePlayback();
-}));
-async function enableMic(){
- if(!navigator.mediaDevices?.getUserMedia){toast("মাইক্রোফোনের জন্য HTTPS বা localhost দরকার।");return}
- try{
-  await initAudio();micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-  micSource=audio.createMediaStreamSource(micStream);micAnalyser=audio.createAnalyser();micAnalyser.fftSize=1024;micAnalyser.smoothingTimeConstant=.45;
-  micSource.connect(micAnalyser);micData=new Float32Array(micAnalyser.fftSize);micActive=true;
-  $("micBtn").textContent="✓ MIC ENABLED";toast("মাইক্রোফোন চালু হয়েছে। ফুঁ দিয়ে পরীক্ষা করো।");monitorMic();
- }catch(e){toast("মাইক্রোফোন অনুমতি পাওয়া যায়নি। ব্রাউজার সেটিংস দেখো।")}
-}
-function monitorMic(){
- if(!micActive)return;micAnalyser.getFloatTimeDomainData(micData);let sum=0;
- for(let i=0;i<micData.length;i++)sum+=micData[i]*micData[i];
- const rms=Math.sqrt(sum/micData.length);micLevel=Math.min(rms*4,1);
- const threshold=(101-+$("breathSensitivity").value)/1500+.008;
- micGate=micLevel>threshold;updatePlayback();micFrame=requestAnimationFrame(monitorMic);
-}
-$("micBtn").addEventListener("click",enableMic);
-$("muteBtn").addEventListener("click",()=>{muted=!muted;$("muteBtn").textContent=muted?"🔇":"♫";applyControls();toast(muted?"সাউন্ড মিউট":"সাউন্ড চালু")});
-document.querySelectorAll(".preset").forEach(btn=>btn.addEventListener("click",async()=>{
- preset=btn.dataset.preset;document.querySelectorAll(".preset").forEach(b=>b.classList.toggle("active",b===btn));
- try{await initAudio();applyPreset();toast(btn.querySelector("b").textContent+" sound selected")}catch(_){}
-}));
-["volume","pitch","reverb","vibrato","breathSensitivity"].forEach(id=>$(id).addEventListener("input",()=>{applyControls();updateNote()}));
+$("stopBtn").onclick=()=>{pressed.clear();micGate=false;renderHoles();updateVoice();toast("সুর বন্ধ হয়েছে")};
+document.querySelectorAll(".mode-tab").forEach(b=>b.onclick=()=>{mode=b.dataset.mode;document.querySelectorAll(".mode-tab").forEach(x=>x.classList.toggle("active",x===b));$("modeExplain").textContent={touch:"আঙুল দিয়ে বাঁশির ছিদ্র চেপে সুর বাজাও।",breath:"মাইক্রোফোনে ফুঁয়ের শব্দ শনাক্ত হলে সুর চালু হবে।",both:"আঙুল ও মাইক্রোফোন একসঙ্গে ব্যবহার করতে পারবে।"}[mode];if(mode!=="touch"&&!micActive)toast("BREATH ব্যবহারের আগে ENABLE MIC চাপো");updateVoice()});
+async function enableMic(){if(!navigator.mediaDevices?.getUserMedia){toast("মাইক্রোফোনের জন্য HTTPS প্রয়োজন");return}try{await initAudio();micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});micAnalyser=ctx.createAnalyser();micAnalyser.fftSize=1024;micData=new Float32Array(1024);micAnalyser.smoothingTimeConstant=.5;ctx.createMediaStreamSource(micStream).connect(micAnalyser);micActive=true;$("micBtn").textContent="✓ MIC ENABLED";toast("মাইক্রোফোন চালু হয়েছে");watchMic()}catch(e){toast("মাইক্রোফোন অনুমতি পাওয়া যায়নি")}}
+function watchMic(){if(!micActive)return;micAnalyser.getFloatTimeDomainData(micData);let sum=0;for(const v of micData)sum+=v*v;micLevel=Math.min(Math.sqrt(sum/micData.length)*4,1);const threshold=(101-+$("breathSensitivity").value)/1700+.009;micGate=micLevel>threshold;updateVoice();raf=requestAnimationFrame(watchMic)}
+$("micBtn").onclick=enableMic;
+function applySettings(){if(!ctx)return;const now=ctx.currentTime,p=presetData[preset];master.gain.setTargetAtTime($("volume").value/100*(muted?0:1),now,.06);filter.frequency.setTargetAtTime(p.cutoff,now,.1);reverbGain.gain.setTargetAtTime(+$("reverb").value/100*.7,now,.1);dryGain.gain.setTargetAtTime(1-(+$("reverb").value/100)*.25,now,.1);lfoGain.gain.setTargetAtTime((+$("vibrato").value/100)*7,now,.1);harmonics.forEach((h,i)=>h.g.gain.setTargetAtTime([.17,.065,.025,.012][i]*p.brightness,now,.1));$("volumeOut").textContent=$("volume").value+"%";$("pitchOut").textContent=$("pitch").value+" cents";$("reverbOut").textContent=$("reverb").value+"%";$("vibratoOut").textContent=$("vibrato").value+"%";$("breathOut").textContent=$("breathSensitivity").value+"%";if(osc)osc.detune.setTargetAtTime(+$("pitch").value,now,.08)}
+["volume","pitch","reverb","vibrato","breathSensitivity"].forEach(id=>$(id).addEventListener("input",()=>{applySettings();updateNote()}));
+["keySelect","octaveSelect"].forEach(id=>$(id).addEventListener("change",updateNote));
+$("masterMute").onclick=()=>{muted=!muted;$("masterMute").textContent=muted?"🔇":"♫";applySettings()};
+document.querySelectorAll(".sound-choice").forEach(b=>b.onclick=()=>{engine=b.dataset.engine;document.querySelectorAll(".sound-choice").forEach(x=>x.classList.toggle("active",x===b));$("sampleBox").hidden=engine!=="sample";if(engine==="sample"&&!sampleBuffer)toast("নিজের বাঁশির অডিও ফাইল যোগ করো");applySettings();updateVoice()});
+document.querySelectorAll(".preset").forEach(b=>b.onclick=async()=>{preset=b.dataset.preset;document.querySelectorAll(".preset").forEach(x=>x.classList.toggle("active",x===b));try{await initAudio();applySettings()}catch(e){toast(e.message)}});
+$("sampleFile").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{await initAudio();const data=await file.arrayBuffer();sampleBuffer=await ctx.decodeAudioData(data);$("sampleInfo").textContent="লোড হয়েছে: "+file.name+" · "+sampleBuffer.duration.toFixed(1)+" sec";toast("অডিও স্যাম্পল লোড হয়েছে")}catch(err){toast("এই অডিও ফাইলটি পড়া যায়নি")}};
+function startSample(){if(!sampleBuffer||!ctx)return;sampleSource=ctx.createBufferSource();sampleSource.buffer=sampleBuffer;sampleSource.loop=true;sampleSource.connect(master);sampleSource.start()}
+function stopSample(){if(sampleSource){try{sampleSource.stop()}catch(_){}sampleSource.disconnect();sampleSource=null}}
+function setZoom(v){zoom=Math.max(.7,Math.min(1.8,v));$("flute").style.transform=`scale(${zoom})`;$("zoomValue").textContent=Math.round(zoom*100)+"%"}
+$("zoomIn").onclick=()=>setZoom(zoom+.1);$("zoomOut").onclick=()=>setZoom(zoom-.1);$("zoomReset").onclick=()=>setZoom(1);
+$("recordBtn").onclick=async()=>{if(mediaRecorder?.state==="recording"){mediaRecorder.stop();return}try{await initAudio();if(!window.MediaRecorder)throw Error();recordChunks=[];const types=["audio/webm;codecs=opus","audio/webm","audio/ogg"];const type=types.find(t=>MediaRecorder.isTypeSupported(t));mediaRecorder=new MediaRecorder(ctx.recordDestination.stream,type?{mimeType:type}:{});mediaRecorder.ondataavailable=e=>{if(e.data.size)recordChunks.push(e.data)};mediaRecorder.onstop=()=>{const blob=new Blob(recordChunks,{type:mediaRecorder.mimeType||"audio/webm"});if(recordUrl)URL.revokeObjectURL(recordUrl);recordUrl=URL.createObjectURL(blob);$("saveBtn").disabled=false;$("recordStatus").textContent="Recording ready";$("recordLight").classList.remove("on");$("recordBtn").textContent="● START RECORDING";clearInterval(recordTimer);toast("রেকর্ডিং সম্পন্ন")};mediaRecorder.start();recordStart=Date.now();$("recordStatus").textContent="Recording…";$("recordLight").classList.add("on");$("recordBtn").textContent="■ STOP RECORDING";recordTimer=setInterval(()=>{const s=Math.floor((Date.now()-recordStart)/1000);$("recordTime").textContent=String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0")},500)}catch(e){toast("রেকর্ডিং এই ব্রাউজারে সমর্থিত নয়")}};
+$("saveBtn").onclick=()=>{if(!recordUrl)return;const a=document.createElement("a");a.href=recordUrl;a.download="bansuri-pro-"+Date.now()+".webm";a.click()};
+let deferredInstall=null;
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;$("installBtn").hidden=false});
+$("installBtn").onclick=async()=>{if(!deferredInstall){toast("ব্রাউজারের মেনু থেকে Add to Home screen ব্যবহার করো");return}deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;$("installBtn").hidden=true};
+if("serviceWorker" in navigator && location.protocol.startsWith("http"))window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+window.addEventListener("pagehide",()=>{if(micStream)micStream.getTracks().forEach(t=>t.stop());if(recordUrl)URL.revokeObjectURL(recordUrl)});
+updateNote();
 
-$("recordBtn").addEventListener("click",async()=>{
- if(recording){recording.stop();return}
- try{
-  await initAudio();if(!window.MediaRecorder)throw new Error("MediaRecorder unavailable");
-  recordedBlob=null;if(recordingUrl){URL.revokeObjectURL(recordingUrl);recordingUrl=null}
-  recordedChunks=[];const stream=audio.recDestination.stream;
-  const mime=["audio/webm;codecs=opus","audio/webm","audio/ogg"].find(t=>MediaRecorder.isTypeSupported(t));
-  recording=new MediaRecorder(stream,mime?{mimeType:mime}:{});
-  recording.ondataavailable=e=>{if(e.data.size)recordedChunks.push(e.data)};
-  recording.onstop=()=>{
-   recordedBlob=new Blob(recordedChunks,{type:recording.mimeType||"audio/webm"});
-   recordingUrl=URL.createObjectURL(recordedBlob);$("downloadBtn").disabled=false;
-   $("recordStatus").textContent="Recording Ready";$("recordDot").classList.remove("active");
-   $("recordBtn").textContent="● RECORD";clearInterval(recordTimer);$("recordInfo").textContent="SAVE চাপলে অডিও ফাইল ডাউনলোড হবে।";
-   recording=null;toast("রেকর্ডিং সম্পন্ন হয়েছে।");
-  };
-  recording.start();startedAt=Date.now();$("recordStatus").textContent="Recording...";$("recordDot").classList.add("active");
-  $("recordBtn").textContent="■ STOP RECORDING";
-  recordTimer=setInterval(()=>{const s=Math.floor((Date.now()-startedAt)/1000);$("recordTime").textContent=String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0")},500);
- }catch(e){toast("এই ব্রাউজারে অডিও রেকর্ডিং চালু করা যায়নি।")}
+
+// Premium 2.1: screen orientation control. Locking is supported only in
+// installed/fullscreen contexts on some mobile browsers; CSS still adapts.
+let orientationMode = "auto";
+async function setOrientation(next){
+  orientationMode = next;
+  const labels = {auto:"AUTO",portrait:"PORTRAIT",landscape:"LANDSCAPE"};
+  document.body.classList.toggle("landscape-mode", next==="landscape");
+  $("orientationBtn").textContent = next==="landscape" ? "▱" : next==="portrait" ? "▯" : "↻";
+  $("orientationBtn").title = "Screen: " + labels[next] + " (tap to change)";
+  try {
+    if (next==="auto") {
+      if (screen.orientation?.unlock) screen.orientation.unlock();
+      toast("Auto orientation selected");
+      return;
+    }
+    if (document.fullscreenElement && screen.orientation?.lock) {
+      await screen.orientation.lock(next);
+      toast(labels[next] + " orientation selected");
+    } else {
+      // Request fullscreen first; many browsers only allow orientation lock after it.
+      if (document.documentElement.requestFullscreen && screen.orientation?.lock) {
+        await document.documentElement.requestFullscreen();
+        await screen.orientation.lock(next);
+        toast(labels[next] + " orientation selected");
+      } else {
+        toast("এই ব্রাউজারে orientation lock নেই। ফোন Auto-rotate চালু করে ঘোরাও।");
+      }
+    }
+  } catch(err) {
+    toast("ফোনের Auto-rotate চালু করে স্ক্রিন ঘোরাও।");
+  }
+}
+$("orientationBtn").onclick=()=>{
+  const order=["auto","portrait","landscape"];
+  const next=order[(order.indexOf(orientationMode)+1)%order.length];
+  setOrientation(next);
+};
+window.addEventListener("orientationchange",()=>{
+  if(orientationMode==="auto") document.body.classList.remove("landscape-mode");
 });
-$("downloadBtn").addEventListener("click",()=>{
- if(!recordingUrl)return;const a=document.createElement("a");a.href=recordingUrl;a.download="bansuri-recording-"+Date.now()+".webm";document.body.appendChild(a);a.click();a.remove();toast("রেকর্ডিং ডাউনলোড শুরু হয়েছে।");
-});
-window.addEventListener("pagehide",()=>{if(micStream)micStream.getTracks().forEach(t=>t.stop());if(recordingUrl)URL.revokeObjectURL(recordingUrl)});
+
+// Apply clearly different synthesis character for the two built-in sound engines.
+const originalApplySettings = applySettings;
+applySettings = function(){
+  originalApplySettings();
+  if(!ctx || !harmonics.length) return;
+  const now=ctx.currentTime;
+  const natural = engine !== "digital";
+  const gains = natural ? [.17,.065,.025,.012] : [.24,.12,.075,.045];
+  harmonics.forEach((h,i)=>{
+    const bright = presetData[preset].brightness;
+    h.g.gain.setTargetAtTime(gains[i]*bright,now,.08);
+    h.o.type = natural ? (i%2 ? "sine" : "triangle") : "sawtooth";
+  });
+  filter.type = natural ? "lowpass" : "bandpass";
+  filter.frequency.setTargetAtTime(natural ? presetData[preset].cutoff : 1900,now,.1);
+};
